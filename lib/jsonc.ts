@@ -12,6 +12,10 @@ const stringOrTrailingCommaRe = /("(?:\\?[\s\S])*?")|(,\s*)(?=\]|\})/g;
 const JSONC = {
     parse: (text: string) => {
         text = String(text); // To be extra safe
+        // npm and Node.js accept a leading byte order mark, but JSON.parse() doesn't
+        if (text.charCodeAt(0) === 0xfeff) {
+            text = text.slice(1);
+        }
 
         try {
             // Fast path for valid JSON

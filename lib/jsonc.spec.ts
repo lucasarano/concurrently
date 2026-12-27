@@ -63,6 +63,15 @@ it('supports strings with comments and trailing commas', () => {
     expect(JSONC.parse(input)).toEqual(output);
 });
 
+it('ignores a byte order mark at the start', () => {
+    const bom = String.fromCharCode(0xfeff);
+
+    expect(JSONC.parse(`${bom}{"scripts": {"dev": "vite"}}`)).toEqual({ scripts: { dev: 'vite' } });
+    expect(JSONC.parse(`${bom}// comment\n{"scripts": {"dev": "vite",},}`)).toEqual({
+        scripts: { dev: 'vite' },
+    });
+});
+
 it('throws on invalid input', () => {
     const { prefix, suffix } = fixtures.errors;
 
