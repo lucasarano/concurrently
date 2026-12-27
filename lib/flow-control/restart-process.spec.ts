@@ -1,3 +1,4 @@
+import { subscribeSpyTo } from '@hirez_io/observer-spy';
 import { VirtualTimeScheduler } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -128,6 +129,43 @@ it('restarts processes until they succeed', () => {
         commands[0],
     );
     expect(commands[0].start).toHaveBeenCalledTimes(1);
+});
+
+describe('when the abort signal has fired', () => {
+    let abortController: AbortController;
+    beforeEach(() => {
+        abortController = new AbortController();
+        controller = new RestartProcess({
+            logger,
+            scheduler,
+            delay: 100,
+            tries: 2,
+            abortSignal: abortController.signal,
+        });
+    });
+
+    it('does not restart processes that fail', () => {
+        controller.handle(commands);
+
+        abortController.abort();
+        commands[0].close.next(createFakeCloseEvent({ exitCode: 'SIGTERM' }));
+        scheduler.flush();
+
+        expect(logger.logCommandEvent).not.toHaveBeenCalled();
+        expect(commands[0].start).not.toHaveBeenCalled();
+    });
+
+    it('lets the failure through, even if tries are left', () => {
+        const { commands: newCommands } = controller.handle(commands);
+        const spy = subscribeSpyTo(newCommands[0].close);
+
+        commands[0].close.next(createFakeCloseEvent({ exitCode: 1 }));
+        abortController.abort();
+        const killEvent = createFakeCloseEvent({ exitCode: 'SIGTERM' });
+        commands[0].close.next(killEvent);
+
+        expect(spy.getValues()).toEqual([killEvent]);
+    });
 });
 
 describe('returned commands', () => {

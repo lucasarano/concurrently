@@ -15,6 +15,7 @@ export class RestartProcess implements FlowController {
     private readonly logger: Logger;
     private readonly scheduler?: Rx.SchedulerLike;
     private readonly delay: RestartDelay;
+    private readonly abortSignal?: AbortSignal;
     readonly tries: number;
 
     constructor({
@@ -22,17 +23,23 @@ export class RestartProcess implements FlowController {
         tries,
         logger,
         scheduler,
+        abortSignal,
     }: {
         delay?: RestartDelay;
         tries?: number;
         logger: Logger;
         scheduler?: Rx.SchedulerLike;
+        /**
+         * Once aborted, commands that exit are not restarted, as they were most likely killed on purpose.
+         */
+        abortSignal?: AbortSignal;
     }) {
         this.logger = logger;
         this.delay = delay ?? 0;
         this.tries = tries != null ? +tries : defaults.restartTries;
         this.tries = this.tries < 0 ? Infinity : this.tries;
         this.scheduler = scheduler;
+        this.abortSignal = abortSignal;
     }
 
     handle(commands: Command[]) {
@@ -49,6 +56,7 @@ export class RestartProcess implements FlowController {
         commands
             .map((command) =>
                 command.close.pipe(
+                    filter(() => !this.abortSignal?.aborted),
                     take(this.tries),
                     takeWhile(({ exitCode }) => exitCode !== 0),
                 ),
@@ -83,7 +91,9 @@ export class RestartProcess implements FlowController {
                 const closeStream = command.close.pipe(
                     filter(({ exitCode }, emission) => {
                         // We let all success codes pass, and failures only after restarting won't happen again
-                        return exitCode === 0 || emission >= this.tries;
+                        return (
+                            exitCode === 0 || emission >= this.tries || !!this.abortSignal?.aborted
+                        );
                     }),
                 );
 
