@@ -1,6 +1,8 @@
 import process from 'node:process';
 import { Readable } from 'node:stream';
 
+import treeKill from 'tree-kill';
+
 import { assertNotRuntime } from './assert.js';
 import { CloseEvent, Command, CommandIdentifier, TimerEvent } from './command.js';
 import {
@@ -173,12 +175,14 @@ export function concurrently(
 
     const resolvedShell = resolveShell(options.shell);
     const spawn = createSpawn(resolvedShell);
+    const kill = options.kill || treeKill;
     return createConcurrently(commands, {
         maxProcesses: options.maxProcesses,
         raw: options.raw,
         successCondition: options.successCondition,
         cwd: options.cwd,
         spawn,
+        kill,
         hide,
         show,
         logger,
@@ -216,7 +220,7 @@ export function concurrently(
                 logger: options.timings ? logger : undefined,
                 timestampFormat: options.timestampFormat,
             }),
-            new Teardown({ logger, spawn, commands: options.teardown || [] }),
+            new Teardown({ logger, spawn, kill, commands: options.teardown || [] }),
         ],
         prefixColors: options.prefixColors || [],
         additionalArguments: options.additionalArguments,
